@@ -1,0 +1,43 @@
+---
+description: Event Sourcing finans projesi kuralları
+alwaysApply: true
+---
+
+# Proje
+Event Sourcing tabanlı finansal işlem takip sistemi (üniversite dersi projesi, bireysel).
+Durum asla saklanmaz; hesap durumu olay dizisinden yeniden hesaplanır (replay).
+
+# Teknoloji
+- Python 3.12, FastAPI, Pydantic v2, Uvicorn
+- PostgreSQL 16/17, psycopg 3 (ORM yok, sade SQL)
+- pytest, httpx
+- Docker Compose
+- Bağımlılık sürümleri requirements.txt içinde sabitlenir (==)
+
+# Mimari (katmanlar, bağımlılık yönü yukarıdan aşağı)
+api -> application -> domain
+infrastructure -> domain
+- domain: Hiçbir framework/DB import'u içermez. Saf Python.
+- application: komut işleyiciler, event store arayüzü (Protocol)
+- infrastructure: PostgreSQL event store, bağlantı yönetimi
+- api: FastAPI route'ları, request/response şemaları
+
+# Event Sourcing kuralları
+- Event store append-only: UPDATE ve DELETE yazma.
+- Event'ler immutable (frozen dataclass), isimleri geçmiş zamanlı (MoneyDeposited).
+- Aggregate: `apply(event)` ile durum kurar, komut metotları yeni event üretir ama kaydetmez.
+- Kayıt sırasında expected_version ile optimistic concurrency: UNIQUE(aggregate_id, version) ihlalinde ConcurrencyError fırlat.
+- Para tutarı float olamaz: Decimal kullan (DB'de NUMERIC veya payload'da string).
+- İş kuralları: tutar > 0, bakiye negatif olamaz, açılmamış hesapta işlem yapılamaz, aynı hesap iki kez açılamaz.
+
+# Kod stili
+- Type hint zorunlu, fonksiyonlar kısa, docstring Türkçe veya İngilizce ama tutarlı
+- Domain hataları özel exception sınıfları (errors.py), API katmanı bunları HTTP koduna çevirir
+  (404 hesap yok, 422 geçersiz tutar, 409 versiyon çakışması, 400 yetersiz bakiye)
+- Her yeni özellik için önce test yaz veya birlikte yaz
+- Gereksiz kütüphane ekleme, eklemeden önce sor
+
+# Çalışma şekli
+- Bir seferde sadece istenen adımı yap, kapsamı genişletme
+- Dosya oluşturmadan önce klasör yapısına uy
+- Her adım sonunda çalıştırılacak komutu (pytest, uvicorn vb.) yaz

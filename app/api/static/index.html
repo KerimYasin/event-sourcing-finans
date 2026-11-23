@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Sourcing Finans</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #fff; --text: #1d2433; --muted: #6b7385; --border: #e2e6ef;
+    --primary: #3157d5; --green: #1f9d55; --red: #d64545; --amber: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--text); color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header a { color: #c9d4ff; font-size: 14px; }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; font-size: 14px; cursor: pointer; background: var(--primary); color: #fff; }
+  button.green { background: var(--green); } button.red { background: var(--red); } button.ghost { background: #eef1f8; color: var(--text); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .row > * { flex: 1; }
+  .accounts { list-style: none; margin: 0; padding: 0; }
+  .accounts li { padding: 10px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .accounts li:hover { background: #f0f3fa; }
+  .accounts li.active { border-color: var(--primary); background: #eef2ff; }
+  .accounts .owner { font-weight: 600; }
+  .accounts .meta { font-size: 12px; color: var(--muted); font-family: Consolas, monospace; }
+  .empty { color: var(--muted); font-size: 14px; }
+  .balance { font-size: 34px; font-weight: 700; margin: 4px 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f7f9fd; }
+  tr.future { opacity: .35; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .tag.AccountOpened { background: #e7ecff; color: var(--primary); }
+  .tag.MoneyDeposited { background: #e3f6ec; color: var(--green); }
+  .tag.MoneyWithdrawn { background: #fde8e8; color: var(--red); }
+  .plus { color: var(--green); } .minus { color: var(--red); }
+  .mono { font-family: Consolas, monospace; font-size: 12px; }
+  #toast { position: fixed; right: 20px; bottom: 20px; padding: 12px 16px; border-radius: 8px; color: #fff; display: none; max-width: 420px; font-size: 14px; }
+  #toast.ok { background: var(--green); } #toast.err { background: var(--red); }
+  .tt-result { margin-top: 12px; padding: 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f3dfae; display: none; }
+  .tt-result b { font-size: 22px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Event Sourcing Finans: hesap durumu olaylardan hesaplanır</h1>
+  <a href="/docs" target="_blank">Swagger UI</a>
+</header>
+
+<main>
+  <aside>
+    <div class="card">
+      <h2>Yeni hesap aç</h2>
+      <form id="open-form">
+        <label for="owner">Hesap sahibi</label>
+        <input id="owner" required maxlength="100" placeholder="Kerim">
+        <label for="currency">Para birimi</label>
+        <select id="currency"><option>TRY</option><option>USD</option><option>EUR</option></select>
+        <div class="row"><button type="submit">Hesap aç</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Hesaplar</h2>
+      <ul id="accounts" class="accounts"></ul>
+      <p id="no-accounts" class="empty">Henüz hesap yok.</p>
+    </div>
+  </aside>
+
+  <section>
+    <div id="placeholder" class="card"><p class="empty">Soldan bir hesap seçin veya yeni hesap açın.</p></div>
+
+    <div id="detail" class="hidden">
+      <div class="grid2">
+        <div class="card">
+          <h2 id="d-owner"></h2>
+          <div class="balance" id="d-balance"></div>
+          <div class="sub">Versiyon <span id="d-version"></span> · <span class="mono" id="d-id"></span></div>
+          <div class="sub" style="margin-top:6px">Bakiye veritabanında saklanmaz, her istekte olaylar baştan oynatılarak hesaplanır.</div>
+        </div>
+        <div class="card">
+          <h2>Para yatır / çek</h2>
+          <form id="money-form">
+            <div class="row" style="margin-top:0">
+              <div><label for="amount">Tutar</label><input id="amount" required inputmode="decimal" placeholder="100.00"></div>
+              <div><label for="description">Açıklama</label><input id="description" maxlength="200" placeholder="maaş"></div>
+            </div>
+            <div class="row">
+              <button type="submit" class="green" data-action="deposit">Yatır</button>
+              <button type="submit" class="red" data-action="withdraw">Çek</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Time travel: geçmiş bir andaki bakiye</h2>
+        <div class="row" style="margin-top:0">
+          <div><label for="as-of">Tarih ve saat</label><input id="as-of" type="datetime-local" step="1"></div>
+          <div style="display:flex; align-items:flex-end; gap:8px">
+            <button id="tt-btn">Bakiyeyi hesapla</button>
+            <button id="tt-clear" class="ghost">Temizle</button>
+          </div>
+        </div>
+        <div class="sub" style="margin-top:6px">İpucu: aşağıdaki tabloda bir satıra tıklarsanız o olayın anındaki bakiye hesaplanır.</div>
+        <div id="tt-result" class="tt-result"></div>
+      </div>
+
+      <div class="card">
+        <h2>Olay geçmişi (event store)</h2>
+        <table>
+          <thead><tr><th>#</th><th>Olay</th><th>Tutar</th><th>Açıklama</th><th>Bakiye (replay)</th><th>Zaman</th><th>event_id</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const STORAGE_KEY = "es-finans-accounts";
+const state = { accounts: JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"), selected: null, events: [], asOf: null };
+const $ = (id) => document.getElementById(id);
+
+function saveAccounts() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.accounts)); }
+
+function toast(message, ok = true) {
+  const el = $("toast");
+  el.textContent = message;
+  el.className = ok ? "ok" : "err";
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => (el.style.display = "none"), 3500);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    let detail = body?.detail ?? response.statusText;
+    if (Array.isArray(detail)) detail = detail.map((d) => d.msg).join(", ");
+    throw new Error(`${response.status}: ${detail}`);
+  }
+  return body;
+}
+
+function toCents(value) { return Math.round(parseFloat(value) * 100); }
+function formatMoney(value, currency) {
+  const number = typeof value === "number" ? value / 100 : parseFloat(value);
+  return number.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (currency || "");
+}
+function formatTime(iso) { return new Date(iso).toLocaleString("tr-TR"); }
+function escapeHtml(text) { const d = document.createElement("div"); d.textContent = text ?? ""; return d.innerHTML; }
+
+function renderAccounts() {
+  const list = $("accounts");
+  list.innerHTML = "";
+  $("no-accounts").classList.toggle("hidden", state.accounts.length > 0);
+  for (const account of state.accounts) {
+    const li = document.createElement("li");
+    li.className = account.account_id === state.selected ? "active" : "";
+    li.innerHTML = `<div class="owner">${escapeHtml(account.owner)}</div>
+      <div class="sub">${formatMoney(account.balance, account.currency)}</div>
+      <div class="meta">${account.account_id.slice(0, 8)}…</div>`;
+    li.onclick = () => selectAccount(account.account_id);
+    list.appendChild(li);
+  }
+}
+
+function renderDetail(balance) {
+  const account = state.accounts.find((a) => a.account_id === state.selected);
+  $("placeholder").classList.add("hidden");
+  $("detail").classList.remove("hidden");
+  $("d-owner").textContent = `${account.owner} (${balance.currency})`;
+  $("d-balance").textContent = formatMoney(balance.balance, balance.currency);
+  $("d-version").textContent = balance.version;
+  $("d-id").textContent = balance.account_id;
+  renderEvents(balance.currency);
+}
+
+function renderEvents(currency) {
+  const tbody = $("events");
+  tbody.innerHTML = "";
+  let running = 0;
+  for (const e of state.events) {
+    const amount = e.data.amount;
+    if (e.event_type === "MoneyDeposited") running += toCents(amount);
+    if (e.event_type === "MoneyWithdrawn") running -= toCents(amount);
+    const sign = e.event_type === "MoneyDeposited" ? "plus" : e.event_type === "MoneyWithdrawn" ? "minus" : "";
+    const tr = document.createElement("tr");
+    if (state.asOf && new Date(e.occurred_at) > state.asOf) tr.className = "future";
+    tr.innerHTML = `<td>${e.version}</td>
+      <td><span class="tag ${e.event_type}">${e.event_type}</span></td>
+      <td class="${sign}">${amount ? (sign === "minus" ? "−" : "+") + formatMoney(amount, currency) : "-"}</td>
+      <td>${escapeHtml(e.data.description || (e.event_type === "AccountOpened" ? e.data.owner : ""))}</td>
+      <td><b>${formatMoney(running, currency)}</b></td>
+      <td>${formatTime(e.occurred_at)}</td>
+      <td class="mono">${e.event_id.slice(0, 8)}…</td>`;
+    tr.onclick = () => timeTravel(new Date(e.occurred_at), e.occurred_at);
+    tbody.appendChild(tr);
+  }
+}
+
+async function refresh() {
+  if (!state.selected) return;
+  const id = state.selected;
+  const [balance, events] = await Promise.all([api(`/accounts/${id}/balance`), api(`/accounts/${id}/events`)]);
+  state.events = events;
+  const account = state.accounts.find((a) => a.account_id === id);
+  account.balance = balance.balance;
+  saveAccounts();
+  renderAccounts();
+  renderDetail(balance);
+}
+
+async function selectAccount(id) {
+  state.selected = id;
+  clearTimeTravel();
+  try { await refresh(); } catch (err) { toast(err.message, false); }
+}
+
+function toLocalInputValue(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+async function timeTravel(date, isoExact) {
+  const asOf = isoExact || date.toISOString();
+  $("as-of").value = toLocalInputValue(date);
+  const box = $("tt-result");
+  box.style.display = "block";
+  try {
+    const result = await api(`/accounts/${state.selected}/balance?as_of=${encodeURIComponent(asOf)}`);
+    state.asOf = date;
+    box.innerHTML = `${formatTime(asOf)} anındaki bakiye: <b>${formatMoney(result.balance, result.currency)}</b>
+      <div class="sub">İlk ${result.version} olay oynatıldı; sonraki olaylar tabloda soluk gösteriliyor.</div>`;
+  } catch (err) {
+    state.asOf = date;
+    box.innerHTML = `${formatTime(asOf)} anında hesap henüz yoktu (${escapeHtml(err.message)}).`;
+  }
+  renderEvents(state.accounts.find((a) => a.account_id === state.selected).currency);
+}
+
+function clearTimeTravel() {
+  state.asOf = null;
+  $("as-of").value = "";
+  $("tt-result").style.display = "none";
+}
+
+$("open-form").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    const account = await api("/accounts", {
+      method: "POST",
+      body: JSON.stringify({ owner: $("owner").value.trim(), currency: $("currency").value }),
+    });
+    state.accounts.unshift(account);
+    saveAccounts();
+    $("owner").value = "";
+    toast(`Hesap açıldı: ${account.owner}`);
+    await selectAccount(account.account_id);
+  } catch (err) { toast(err.message, false); }
+};
+
+$("money-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const action = event.submitter.dataset.action;
+  const amount = $("amount").value.trim().replace(",", ".");
+  try {
+    await api(`/accounts/${state.selected}/${action}`, {
+      method: "POST",
+      body: JSON.stringify({ amount, description: $("description").value.trim() }),
+    });
+    $("amount").value = "";
+    $("description").value = "";
+    toast(action === "deposit" ? "Para yatırıldı" : "Para çekildi");
+    clearTimeTravel();
+    await refresh();
+  } catch (err) { toast(err.message, false); }
+};
+
+$("tt-btn").onclick = () => {
+  if (!$("as-of").value) return toast("Önce bir tarih seçin", false);
+  timeTravel(new Date($("as-of").value));
+};
+$("tt-clear").onclick = () => {
+  clearTimeTravel();
+  renderEvents(state.accounts.find((a) => a.account_id === state.selected).currency);
+};
+
+renderAccounts();
+if (state.accounts.length) selectAccount(state.accounts[0].account_id);
+</script>
+</body>
+</html>
