@@ -1,6 +1,6 @@
 # Brief
 
-Bu dosya ödev tanımıdır. Teslimde neyin çalıştığı ve hangi dosyanın hangi işe yaradığı [README](../README.md) ve [inceleme rehberi](INCELEME.md) içindedir.
+Bu dosya ödev tanımıdır. Proje adı, kısa açıklama, kapsam, event'ler, API uçları, veri saklama ve demo listesi [README](../README.md) başındadır. Dosya dosya açıklama [inceleme rehberi](INCELEME.md) içindedir.
 
 ## Amaç
 Hesap durumunu olay dizisinden yeniden hesaplayan finansal işlem takip sistemi.

@@ -1,8 +1,60 @@
-# Event Sourcing Finans
+# Event Sourcing Tabanlı Finansal İşlem Takip Sistemi
 
-Bir banka hesabının bakiyesi veritabanında bir sütun olarak durmaz. Hesaba ne olduğu `events` tablosuna eklenen olaylarla yazılır; bakiye, sahip ve para birimi bu olaylar sırayla oynatılarak yeniden hesaplanır. Üniversite dersi projesi (bireysel).
+Kerim Yasin Çağlar
 
-Hoca için kısa harita: bu sayfa teslimin özeti, [docs/BRIEF.md](docs/BRIEF.md) ödev tanımı, [docs/INCELEME.md](docs/INCELEME.md) dosya dosya açıklama. Canlı deneme `docker compose up --build` sonrası [http://localhost:8000/](http://localhost:8000/) (arayüz) ve [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger).
+Aşağıdaki başlıklar projenin kimliğini, kapsamını ve demoda gösterilen akışı özetler. Dosya dosya kod gezisi [docs/INCELEME.md](docs/INCELEME.md), ödev tanımı [docs/BRIEF.md](docs/BRIEF.md).
+
+## Kısa açıklama
+
+Hesap durumu veritabanında saklanmaz. Bakiye, sahip ve para birimi, hesaba ait olay dizisi baştan oynatılarak her sorguda yeniden hesaplanır.
+
+## Kapsam
+
+1. Hesap açma
+2. Para yatırma ve para çekme
+3. Olayların event store'a kalıcı yazılması
+4. Bakiyenin olay dizisinden hesaplanması
+5. Hesabın olay geçmişinin listelenmesi
+6. Geçmiş bir andaki bakiye (time travel) ve her 50 olayda bir snapshot
+
+## Event'ler
+
+İsimler geçmiş zamanlıdır. Tanım `app/domain/events.py` içindedir.
+
+- `AccountOpened` — hesap açıldı
+- `MoneyDeposited` — para yatırıldı
+- `MoneyWithdrawn` — para çekildi
+
+## API uçları
+
+| Metot | Yol |
+|---|---|
+| POST | `/accounts` |
+| POST | `/accounts/{id}/deposit` |
+| POST | `/accounts/{id}/withdraw` |
+| GET | `/accounts/{id}/balance` |
+| GET | `/accounts/{id}/events` |
+
+Geçmiş bakiye aynı bakiye ucuna `?as_of=` eklenerek sorulur. Swagger: [http://localhost:8000/docs](http://localhost:8000/docs).
+
+## Veri saklama
+
+Kalıcı kayıt PostgreSQL'dedir. Tablolar `events` (append-only olay deposu) ve `snapshots` (her 50 olayda bir ara kopya). ORM yoktur; tutar `NUMERIC` / JSON içinde string olarak durur, kodda `Decimal` kullanılır.
+
+`DATABASE_URL` tanımlı değilse (birim testleri ve veritabanısız yerel çalıştırma) aynı arayüzün bellek içi hali kullanılır. Arayüzdeki hesap listesi yalnızca tarayıcının `localStorage` kaydıdır; bakiye oradan okunmaz.
+
+## Demo'da gösterilecekler
+
+`docker compose up --build` sonrası [http://localhost:8000/](http://localhost:8000/).
+
+1. Yeni hesap açma. Bakiye 0, versiyon 1.
+2. Para yatırma (`100.00`) ve para çekme (`40.00`). Bakiye olaylardan `60.00` olur.
+3. Bakiyeden büyük çekim. İstek reddedilir, olay tablosuna satır eklenmez.
+4. Olay geçmişi tablosu: her satır bir event, yandaki bakiye o ana kadarki replay.
+5. Tabloda bir satıra tıklayarak o andaki bakiye (time travel).
+6. Swagger üzerinden aynı uçların cevabı. İstenirse `events` ve `snapshots` tabloları.
+
+Dosya dosya açıklama, hata kodları ve çalıştırma komutları bu başlıkların altında devam eder.
 
 ## Ne teslim edildi
 
