@@ -13,10 +13,18 @@ Hesap ve portföy durumu veritabanında doğrudan güncellenmez. Tüm varlık ba
 1. Hesap açma ve listeleme
 2. Çoklu varlık bakiye yönetimi (`TRY`, `USDT`, `BTC`, `ETH` — kullanılabilir ve kilitli bakiyeler)
 3. Para yatırma, para çekme ve varlık bazlı bakiye yükleme (`fiat/deposit`)
-4. Canlı piyasa fiyatı servisi (`BTC/USDT`, `ETH/USDT`, `USDT/TRY`, `BTC/TRY`, `ETH/TRY`)
+4. Canlı piyasa fiyatı servisi (`BTC/TRY`, `ETH/TRY`, `USDT/TRY`, `BTC/USDT`, `ETH/USDT`)
 5. Piyasa (market) ve limit emri oluşturma, kısmi/tam eşleştirme (`fill` / `match`), iptal (`cancel`) ve komisyon (`FeeCharged`) kesintisi
 6. Olayların Event Store'a append-only olarak kalıcı yazılması ve optimistic concurrency kontrolü
-7. Geçmiş bir andaki bakiye (**time travel**), tam olay tekrar oynatma doğrulaması (`/replay`) ve her 50 olayda bir **snapshot**
+7. Geçmiş bir andaki veya belirli bir versiyondaki bakiye (**time travel**), adım adım olay tekrar oynatma doğrulaması (`/replay`) ve her 50 olayda bir **snapshot**
+
+## Borsa Analizi (Binance & BtcTurk Uyarlaması)
+
+Sistem tasarlanırken **Binance** ve **BtcTurk**'ün spot işlem ve cüzdan mekanikleri incelenmiş ve aşağıdaki kurallar Event Sourcing mimarisine uyarlanmıştır:
+
+- **Canlı Kur ve Yedeklilik:** Anlık parite fiyatları birincil olarak **Binance Public API** (`/api/v3/ticker/price`), erişim sorunu halinde **BtcTurk Public API** (`/api/v2/ticker`) üzerinden çekilir; iki servisin de yanıt vermemesi durumunda TTL önbellek ve statik yedek kur devreye girer (`app/infrastructure/price_feed.py`).
+- **Kullanılabilir / Kilitli Bakiye (`Available` / `Locked`):** Limit emri verildiğinde (`LimitOrderPlaced`) tutar bakiyeden silinmez; emir eşleşene (`OrderFilled`) veya iptal edilene (`OrderCancelled`) kadar kilitli tutulur.
+- **Kısmi Eşleşme, Fiyat İyileştirmesi ve Komisyon:** Emirler kısmen doldurulabilir, limit fiyattan daha iyi bir fiyatta eşleşme gerçekleştiğinde fiyat iyileştirmesi (*price improvement*) ile fazla kilitlenen tutar iade edilir ve işlem komisyonları ayrı birer `FeeCharged` olayı olarak kaydedilir.
 
 ## Event'ler
 
@@ -34,9 +42,9 @@ Tüm olaylar `frozen=True` (değiştirilemez) dataclass olarak tanımlanır ve g
 
 ## API uçları
 
-| Metot | Yol | Açıklama |
+| Metot | Yol | Sorgu / Açıklama |
 |---|---|---|
-| GET | `/market/prices` | Desteklenen pariteler için anlık piyasa fiyatları |
+| GET | `/market/prices` | Binance / BtcTurk kaynaklı anlık piyasa fiyatları |
 | GET | `/accounts` | Kayıtlı hesapları listele |
 | POST | `/accounts` | Yeni hesap aç (`owner`, `currency`) |
 | POST | `/accounts/{id}/deposit` | Ana para biriminden para yatır |
@@ -48,9 +56,9 @@ Tüm olaylar `frozen=True` (değiştirilemez) dataclass olarak tanımlanır ve g
 | POST | `/accounts/{id}/orders/match` | Açık limit emirlerini güncel piyasa fiyatına göre eşleştir |
 | POST | `/accounts/{id}/orders/{order_id}/fill` | Belirli bir limit emrini kısmen veya tamamen doldur |
 | POST | `/accounts/{id}/orders/{order_id}/cancel` | Açık limit emrini iptal et ve kilitli bakiyeyi çöz |
-| GET | `/accounts/{id}/balance` | Güncel veya `?as_of=` ile geçmiş bakiye ve portföy |
-| GET | `/accounts/{id}/replay` | Olayları baştan oynatarak adım adım bakiye doğrulaması |
-| GET | `/accounts/{id}/events` | Hesabın değiştirilemez olay geçmişi |
+| GET | `/accounts/{id}/balance` | Güncel veya `?as_of=` / `?up_to_version=` ile geçmiş bakiye ve portföy |
+| GET | `/accounts/{id}/replay` | Olayları baştan oynatarak adım adım bakiye doğrulaması (`?as_of=`, `?up_to_version=`) |
+| GET | `/accounts/{id}/events` | Hesabın değiştirilemez olay geçmişi (`?as_of=`, `?up_to_version=`) |
 
 Swagger arayüzü: [http://localhost:8000/docs](http://localhost:8000/docs).
 
@@ -68,9 +76,9 @@ Kalıcı kayıt PostgreSQL'dedir. Tablolar `events` (append-only olay deposu) ve
 
 1. Yeni hesap açma (versiyon 1, tüm varlık bakiyeleri 0).
 2. `TRY` veya `USDT` bakiye yükleme, para çekme ve yetersiz bakiye durumunda işlemin reddedilmesi (olay tablosuna satır eklenmez).
-3. Canlı piyasa fiyatları üzerinden **Market** alım/satım emri verme ve `MarketOrderExecuted` + `FeeCharged` olaylarının oluşması.
+3. Binance / BtcTurk canlı piyasa fiyatları üzerinden **Market** alım/satım emri verme ve `MarketOrderExecuted` + `FeeCharged` olaylarının oluşması.
 4. **Limit** emri açma (`LimitOrderPlaced` ile bakiyenin kilitlenmesi), emri kısmen/tamamen eşleştirme (`OrderFilled`) veya iptal etme (`OrderCancelled` ile kilitli bakiyenin çözülmesi).
-5. Olay geçmişi ve **Replay** ekranında tüm bakiyelerin olay dizisinden sıfırdan yeniden üretilmesi ve belirli bir ana dönerek (**time travel**) geçmiş bakiyeyi görme.
+5. Olay geçmişi ve **Replay** ekranında tüm bakiyelerin olay dizisinden sıfırdan yeniden üretilmesi ve belirli bir ana (`?as_of=`) veya versiyona (`?up_to_version=`) dönerek (**time travel**) geçmiş bakiyeyi görme.
 6. Swagger (`/docs`) üzerinden uçların test edilmesi ve PostgreSQL `events` / `snapshots` tablolarının incelenmesi.
 
 ## Bir işlem nasıl akar
@@ -105,17 +113,18 @@ Aynı hesaba iki eşzamanlı istek aynı `expected_version` ile yazmaya çalış
 | Durum | HTTP | Domain hatası |
 |---|---|---|
 | Hesap veya emir yok | 404 | `AccountNotFound`, `OrderNotFound` |
-| Tutar, miktar, fiyat veya parite geçersiz | 422 | `InvalidAmount`, `InvalidOrder` |
-| Yetersiz bakiye / geçersiz emir durumu | 400 | `InsufficientFunds`, `OrderNotOpen` |
-| Hesap zaten açık veya versiyon çakışması | 409 | `AccountAlreadyExists`, `ConcurrencyError` |
+| Tutar, varlık, parite, yön veya fiyat geçersiz | 422 | `InvalidAmount`, `UnsupportedAsset`, `UnsupportedPair`, `InvalidOrderSide`, `InvalidOrderPrice`, `InvalidFillQuantity` |
+| Yetersiz bakiye | 400 | `InsufficientFunds` |
+| Hesap zaten açık, emir aktif değil veya versiyon çakışması | 409 | `AccountAlreadyExists`, `OrderNotActive`, `ConcurrencyError` |
+| Piyasa fiyatı alınamadı | 503 | `PriceUnavailable` |
 
 Eşleme `app/api/main.py` içindeki `ERROR_STATUS` sözlüğündedir.
 
 ## Time travel, replay ve snapshot
 
-- **Time travel:** `GET /accounts/{id}/balance?as_of=2026-12-09T12:00:00Z` yalnızca `occurred_at` değeri bu ana kadar olan olayları oynatır. Bu sorguda snapshot kullanılmaz; o an hesap henüz yoksa `404` döner.
-- **Replay doğrulama:** `GET /accounts/{id}/replay` tüm olayları baştan sona oynatarak her adımdaki bakiye değişimini ve nihai durumu döndürür.
-- **Snapshot:** Her 50 olayda bir (`SNAPSHOT_EVERY`) hesabın o versiyondaki durumu `snapshots` tablosuna kaydedilir. Sonraki okuma son snapshot'tan başlar ve yalnızca ondan sonraki olayları oynatır.
+- **Time travel:** `GET /accounts/{id}/balance?as_of=2026-12-09T12:00:00Z` veya `?up_to_version=3` yalnızca o ana/versiyona kadarki olayları oynatır. Bu sorguda snapshot kullanılmaz; o an hesap henüz yoksa `404` döner.
+- **Replay doğrulama:** `GET /accounts/{id}/replay` (isteğe bağlı `?as_of=` veya `?up_to_version=`) tüm olayları baştan sona oynatarak her adımdaki bakiye değişimini, açık emirleri ve nihai durumu döndürür.
+- **Snapshot:** Her 50 olayda bir (`SNAPSHOT_EVERY`) hesabın o versiyondaki çoklu varlık durumu ve emirleri `snapshots` tablosuna kaydedilir. Sonraki okuma son snapshot'tan başlar ve yalnızca ondan sonraki olayları oynatır.
 
 ## Kod haritası
 
@@ -123,7 +132,7 @@ Eşleme `app/api/main.py` içindeki `ERROR_STATUS` sözlüğündedir.
 app/
   domain/            Saf Python. Event'ler, Account aggregate, modeller, domain hataları
   application/       Komutlar, handler'lar, EventStore / SnapshotStore / PriceFeed portları
-  infrastructure/    PostgreSQL ve in-memory store, canlı fiyat servisi, JSON eşleme, SQL şema
+  infrastructure/    PostgreSQL ve in-memory store, Binance/BtcTurk fiyat servisi, JSON eşleme, SQL şema
   api/               FastAPI uçları, Pydantic şemaları, tek sayfalık web arayüzü (index.html)
 tests/               Domain, alım-satım, fiyat servisi, replay/rebuild, snapshot, API ve PG testleri
 docs/
@@ -167,4 +176,4 @@ Uygulama:
 uvicorn app.api.main:app --reload
 ```
 
-Bağımlılıklar `requirements.txt` içinde sürüme sabitlenmiştir (Python 3.12, FastAPI, Pydantic v2, psycopg 3, pytest). ORM yoktur.
+Bağımlılıklar `requirements.txt` içinde sürüme sabitlenmiştir (Python 3.12+, FastAPI, Pydantic v2, psycopg 3, httpx, pytest). ORM yoktur.
