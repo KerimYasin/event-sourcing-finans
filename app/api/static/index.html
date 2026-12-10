@@ -3,139 +3,708 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Event Sourcing Finans</title>
+<title>Event Sourcing Finans — Kripto Borsa & Replay</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f0b90b'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='14' fill='%230b0e11'%3EES%3C/text%3E%3C/svg%3E">
 <style>
   :root {
-    --bg: #f4f6fb; --card: #fff; --text: #1d2433; --muted: #6b7385; --border: #e2e6ef;
-    --primary: #3157d5; --green: #1f9d55; --red: #d64545; --amber: #b7791f;
+    --bg: #0b0e11;
+    --surface: #181a20;
+    --surface-2: #1e2329;
+    --border: #2b3139;
+    --text: #eaecef;
+    --muted: #848e9c;
+    --gold: #f0b90b;
+    --gold-dim: rgba(240, 185, 11, 0.14);
+    --green: #0ecb81;
+    --green-dim: rgba(14, 203, 129, 0.14);
+    --red: #f6465d;
+    --red-dim: rgba(246, 70, 93, 0.14);
+    --blue: #3b82f6;
+    --blue-dim: rgba(59, 130, 246, 0.15);
+    --purple: #a855f7;
+    --purple-dim: rgba(168, 85, 247, 0.15);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  header { background: var(--text); color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  header a { color: #c9d4ff; font-size: 14px; }
-  main { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
-  .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
-  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
-  button { padding: 8px 14px; border: 0; border-radius: 6px; font-size: 14px; cursor: pointer; background: var(--primary); color: #fff; }
-  button.green { background: var(--green); } button.red { background: var(--red); } button.ghost { background: #eef1f8; color: var(--text); }
-  button:disabled { opacity: .5; cursor: default; }
-  .row { display: flex; gap: 8px; margin-top: 10px; }
+  body {
+    margin: 0;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .mono { font-family: "JetBrains Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Top Header */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: var(--gold);
+    color: #0b0e11;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+  }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand span { font-size: 11px; color: var(--muted); display: block; }
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .header-controls select {
+    width: auto;
+    min-width: 220px;
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  header a {
+    color: var(--gold);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  header a:hover { border-color: var(--gold); }
+
+  /* 1. Canlı Kur Şeridi */
+  .ticker-bar {
+    background: #12161c;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .tickers {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .ticker-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .ticker-item:hover, .ticker-item.active { border-color: var(--gold); }
+  .ticker-pair { font-weight: 700; color: var(--text); font-size: 13px; }
+  .ticker-price { font-weight: 700; color: var(--green); font-size: 13px; }
+  .ticker-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .badge-live { background: rgba(14, 203, 129, 0.22); color: #4ade80; }
+  .badge-cache { background: var(--blue-dim); color: #60a5fa; }
+  .badge-stale { background: var(--gold-dim); color: var(--gold); }
+
+  /* Main Workspace Layout */
+  .container {
+    max-width: 1460px;
+    margin: 0 auto;
+    padding: 16px 20px 32px;
+    display: grid;
+    gap: 16px;
+  }
+  .container > *, .top-grid > *, .card { min-width: 0; }
+  .top-grid {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1120px) {
+    .top-grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .sub { color: var(--muted); font-size: 12px; }
+
+  /* Form controls */
+  label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin: 8px 0 4px;
+    font-weight: 600;
+  }
+  input, select {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--gold); }
+
+  button {
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s, background 0.15s;
+  }
+  button:hover:not(:disabled) { opacity: 0.9; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-gold { background: var(--gold); color: #0b0e11; }
+  .btn-buy { background: var(--green); color: #0b0e11; }
+  .btn-sell { background: var(--red); color: #fff; }
+  .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .btn-sm { padding: 4px 9px; font-size: 12px; }
+
+  .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; }
-  .accounts { list-style: none; margin: 0; padding: 0; }
-  .accounts li { padding: 10px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
-  .accounts li:hover { background: #f0f3fa; }
-  .accounts li.active { border-color: var(--primary); background: #eef2ff; }
-  .accounts .owner { font-weight: 600; }
-  .accounts .meta { font-size: 12px; color: var(--muted); font-family: Consolas, monospace; }
-  .empty { color: var(--muted); font-size: 14px; }
-  .balance { font-size: 34px; font-weight: 700; margin: 4px 0; }
-  .sub { color: var(--muted); font-size: 13px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover { background: #f7f9fd; }
-  tr.future { opacity: .35; }
-  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-  .tag.AccountOpened { background: #e7ecff; color: var(--primary); }
-  .tag.MoneyDeposited { background: #e3f6ec; color: var(--green); }
-  .tag.MoneyWithdrawn { background: #fde8e8; color: var(--red); }
-  .plus { color: var(--green); } .minus { color: var(--red); }
-  .mono { font-family: Consolas, monospace; font-size: 12px; }
-  #toast { position: fixed; right: 20px; bottom: 20px; padding: 12px 16px; border-radius: 8px; color: #fff; display: none; max-width: 420px; font-size: 14px; }
-  #toast.ok { background: var(--green); } #toast.err { background: var(--red); }
-  .tt-result { margin-top: 12px; padding: 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f3dfae; display: none; }
-  .tt-result b { font-size: 22px; }
-  .hidden { display: none; }
+  .row-auto > * { flex: 0 0 auto; }
+
+  /* Tabs */
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: var(--bg);
+    padding: 4px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  .tab {
+    background: transparent;
+    color: var(--muted);
+    padding: 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .tab.active { background: var(--surface-2); color: var(--text); }
+  .tab.active-buy { background: var(--green); color: #0b0e11; }
+  .tab.active-sell { background: var(--red); color: #fff; }
+
+  .estimate-box {
+    margin: 10px 0;
+    padding: 9px 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+
+  /* Quick Deposit Strip */
+  .fiat-box {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+  }
+  td.right, th.right { text-align: right; }
+  .portfolio-total {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--gold);
+  }
+  .locked-val { color: var(--gold); font-weight: 600; }
+  .avail-val { color: var(--text); font-weight: 600; }
+
+  /* Open Orders */
+  .orders-section { margin-top: 16px; }
+  .side-BUY { color: var(--green); font-weight: 700; }
+  .side-SELL { color: var(--red); font-weight: 700; }
+
+  /* Event Store & Time Machine */
+  .tm-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+  .tm-slider-wrap {
+    flex: 1;
+    min-width: 240px;
+  }
+  .tm-slider-wrap input[type="range"] {
+    padding: 0;
+    accent-color: var(--gold);
+    background: transparent;
+    border: 0;
+  }
+  .tm-banner {
+    padding: 12px 14px;
+    background: var(--gold-dim);
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    margin-bottom: 12px;
+    display: none;
+  }
+  .tm-banner.visible { display: block; }
+  .tm-snapshot-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  @media (max-width: 768px) {
+    .tm-snapshot-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .tm-asset-pill {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .tm-asset-pill b { display: block; color: var(--gold); font-size: 12px; margin-bottom: 3px; }
+  .tm-asset-pill div { font-size: 11.5px; color: var(--text); }
+
+  tbody.events-body tr { cursor: pointer; }
+  tbody.events-body tr:hover { background: var(--surface-2); }
+  tbody.events-body tr.selected-event { background: var(--gold-dim); }
+  tbody.events-body tr.future { opacity: 0.35; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .tag.AccountOpened { background: var(--blue-dim); color: #60a5fa; }
+  .tag.FiatDeposited, .tag.MoneyDeposited { background: rgba(14, 203, 129, 0.22); color: #4ade80; }
+  .tag.MoneyWithdrawn { background: rgba(246, 70, 93, 0.22); color: #fb7185; }
+  .tag.MarketOrderExecuted { background: rgba(14, 203, 129, 0.22); color: #4ade80; }
+  .tag.LimitOrderPlaced { background: var(--gold-dim); color: #fcd34d; }
+  .tag.OrderFilled { background: rgba(14, 203, 129, 0.22); color: #4ade80; }
+  .tag.OrderCancelled { background: rgba(246, 70, 93, 0.22); color: #fb7185; }
+  .tag.FeeCharged { background: var(--purple-dim); color: #c084fc; }
+
+  /* Modal / Inline New Account */
+  .new-account-bar {
+    display: none;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+  }
+  .new-account-bar.open { display: block; }
+
+  #toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    padding: 11px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    display: none;
+    max-width: 440px;
+    z-index: 100;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  #toast.ok { background: var(--green); color: #0b0e11; }
+  #toast.err { background: var(--red); color: #fff; }
+  .empty { color: var(--muted); padding: 14px 4px; text-align: center; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
+
 <header>
-  <h1>Event Sourcing Finans: hesap durumu olaylardan hesaplanır</h1>
-  <a href="/docs" target="_blank">Swagger UI</a>
+  <div class="brand">
+    <div class="brand-mark">ES</div>
+    <div>
+      <h1>Event Sourcing Finans</h1>
+      <span>Çoklu Varlık Kripto Borsa · Replay Tabanlı Bakiye</span>
+    </div>
+  </div>
+  <div class="header-controls">
+    <select id="account-select" aria-label="Hesap seçin"></select>
+    <button id="toggle-new-account" type="button" class="btn-gold btn-sm">+ Yeni Hesap</button>
+    <a href="/docs" target="_blank">Swagger UI</a>
+  </div>
 </header>
 
-<main>
-  <aside>
-    <div class="card">
-      <h2>Yeni hesap aç</h2>
-      <form id="open-form">
-        <label for="owner">Hesap sahibi</label>
-        <input id="owner" required maxlength="100" placeholder="Kerim">
-        <label for="currency">Para birimi</label>
-        <select id="currency"><option>TRY</option><option>USD</option><option>EUR</option></select>
-        <div class="row"><button type="submit">Hesap aç</button></div>
-      </form>
-    </div>
-    <div class="card">
-      <h2>Hesaplar</h2>
-      <ul id="accounts" class="accounts"></ul>
-      <p id="no-accounts" class="empty">Henüz hesap yok.</p>
-    </div>
-  </aside>
+<div id="new-account-bar" class="new-account-bar">
+  <form id="open-form" class="row row-auto" style="max-width: 640px;">
+    <input id="owner-input" required maxlength="100" placeholder="Hesap sahibi adı (örn. Kerim)" style="width: 240px;">
+    <select id="currency-input" style="width: 110px;">
+      <option value="TRY">TRY</option>
+      <option value="USDT">USDT</option>
+    </select>
+    <button type="submit" class="btn-gold">Hesap Aç</button>
+    <button type="button" id="cancel-new-account" class="btn-ghost">Kapat</button>
+  </form>
+</div>
 
-  <section>
-    <div id="placeholder" class="card"><p class="empty">Soldan bir hesap seçin veya yeni hesap açın.</p></div>
+<!-- 1. CANLI KUR ŞERİDİ -->
+<section class="ticker-bar" aria-label="Canlı Kur Şeridi">
+  <div id="tickers" class="tickers">
+    <span class="sub">Canlı kurlar yükleniyor…</span>
+  </div>
+  <div class="ticker-meta">
+    <span id="price-source-badge" class="badge badge-cache">yükleniyor</span>
+    <span id="price-updated" class="mono">-</span>
+    <button id="refresh-prices-btn" type="button" class="btn-ghost btn-sm">Yenile</button>
+  </div>
+</section>
 
-    <div id="detail" class="hidden">
-      <div class="grid2">
-        <div class="card">
-          <h2 id="d-owner"></h2>
-          <div class="balance" id="d-balance"></div>
-          <div class="sub">Versiyon <span id="d-version"></span> · <span class="mono" id="d-id"></span></div>
-          <div class="sub" style="margin-top:6px">Bakiye veritabanında saklanmaz, her istekte olaylar baştan oynatılarak hesaplanır.</div>
+<main class="container">
+  <div id="no-account-banner" class="card hidden">
+    <p class="empty">Başlamak için yukarıdaki <b>+ Yeni Hesap</b> butonuna tıklayıp bir hesap açın.</p>
+  </div>
+
+  <div id="workspace" class="hidden">
+    <div class="top-grid">
+      <!-- 2. AL / SAT & LİMİT EMRİ PANELİ + FİAT YATIRMA -->
+      <section class="card" aria-label="Al Sat ve Limit Emri Paneli">
+        <div class="card-head">
+          <h2>Al / Sat & Limit Emri</h2>
+          <span class="sub mono" id="active-pair-price">-</span>
         </div>
-        <div class="card">
-          <h2>Para yatır / çek</h2>
-          <form id="money-form">
-            <div class="row" style="margin-top:0">
-              <div><label for="amount">Tutar</label><input id="amount" required inputmode="decimal" placeholder="100.00"></div>
-              <div><label for="description">Açıklama</label><input id="description" maxlength="200" placeholder="maaş"></div>
-            </div>
+
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" id="tab-market" data-order-type="MARKET">Piyasa (Market)</button>
+          <button type="button" class="tab" id="tab-limit" data-order-type="LIMIT">Limit Emri</button>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active-buy" id="tab-buy" data-side="BUY">AL (BUY)</button>
+          <button type="button" class="tab" id="tab-sell" data-side="SELL">SAT (SELL)</button>
+        </div>
+
+        <form id="trade-form">
+          <label for="trade-pair">İşlem Paritesi</label>
+          <select id="trade-pair">
+            <option value="BTC/TRY">BTC/TRY</option>
+            <option value="ETH/TRY">ETH/TRY</option>
+            <option value="USDT/TRY">USDT/TRY</option>
+            <option value="BTC/USDT">BTC/USDT</option>
+            <option value="ETH/USDT">ETH/USDT</option>
+          </select>
+
+          <div id="limit-price-group" class="hidden">
+            <label for="trade-limit-price">Limit Birim Fiyat</label>
+            <input id="trade-limit-price" inputmode="decimal" placeholder="Örn: 2000000.00">
+          </div>
+
+          <label for="trade-quantity">Miktar (<span id="base-asset-label">BTC</span>)</label>
+          <input id="trade-quantity" required inputmode="decimal" placeholder="Örn: 0.01">
+
+          <div class="estimate-box">
+            <span class="sub" id="estimate-label">Tahmini Tutar (Komisyon %0.1)</span>
+            <strong class="mono" id="estimate-value">0.00 TRY</strong>
+          </div>
+
+          <button type="submit" id="trade-submit-btn" class="btn-buy" style="width: 100%;">Piyasa Alımı Yap (BTC)</button>
+        </form>
+
+        <!-- Hızlı Fiat / Varlık Yatırma -->
+        <div class="fiat-box">
+          <div class="card-head" style="margin-bottom: 6px;">
+            <h2>Cüzdana Para / Varlık Yatır</h2>
+            <span class="sub">FiatDeposited</span>
+          </div>
+          <form id="fiat-form">
             <div class="row">
-              <button type="submit" class="green" data-action="deposit">Yatır</button>
-              <button type="submit" class="red" data-action="withdraw">Çek</button>
+              <div style="flex: 0 0 95px;">
+                <label for="fiat-asset">Varlık</label>
+                <select id="fiat-asset">
+                  <option value="TRY">TRY</option>
+                  <option value="USDT">USDT</option>
+                  <option value="BTC">BTC</option>
+                  <option value="ETH">ETH</option>
+                </select>
+              </div>
+              <div>
+                <label for="fiat-amount">Tutar</label>
+                <input id="fiat-amount" required inputmode="decimal" placeholder="100000.00">
+              </div>
+            </div>
+            <label for="fiat-ref">Açıklama / Referans</label>
+            <input id="fiat-ref" maxlength="200" placeholder="FAST Havale">
+            <div style="margin-top: 10px;">
+              <button type="submit" class="btn-gold" style="width: 100%;">Hesaba Yatır</button>
             </div>
           </form>
         </div>
-      </div>
+      </section>
 
-      <div class="card">
-        <h2>Time travel: geçmiş bir andaki bakiye</h2>
-        <div class="row" style="margin-top:0">
-          <div><label for="as-of">Tarih ve saat</label><input id="as-of" type="datetime-local" step="1"></div>
-          <div style="display:flex; align-items:flex-end; gap:8px">
-            <button id="tt-btn">Bakiyeyi hesapla</button>
-            <button id="tt-clear" class="ghost">Temizle</button>
+      <!-- SAĞ KOLON: 3. CÜZDAN TABLOSU + AÇIK EMİRLER -->
+      <div>
+        <section class="card" aria-label="Cüzdan Tablosu">
+          <div class="card-head">
+            <div>
+              <h2>Cüzdan Bakiyeleri (Event Replay)</h2>
+              <div class="sub">Hesap: <b id="wallet-owner">-</b> · Versiyon <span class="mono" id="wallet-version">v0</span> · <span class="mono" id="wallet-id">-</span></div>
+            </div>
+            <div style="text-align: right;">
+              <div class="sub">Toplam Portföy (Anlık TRY)</div>
+              <div class="portfolio-total mono" id="portfolio-total-try">0.00 TRY</div>
+            </div>
           </div>
-        </div>
-        <div class="sub" style="margin-top:6px">İpucu: aşağıdaki tabloda bir satıra tıklarsanız o olayın anındaki bakiye hesaplanır.</div>
-        <div id="tt-result" class="tt-result"></div>
-      </div>
 
-      <div class="card">
-        <h2>Olay geçmişi (event store)</h2>
-        <table>
-          <thead><tr><th>#</th><th>Olay</th><th>Tutar</th><th>Açıklama</th><th>Bakiye (replay)</th><th>Zaman</th><th>event_id</th></tr></thead>
-          <tbody id="events"></tbody>
-        </table>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Varlık</th>
+                  <th class="right">Kullanılabilir (Available)</th>
+                  <th class="right">Kilitli (Locked)</th>
+                  <th class="right">Toplam</th>
+                  <th class="right">Anlık TRY Değeri</th>
+                </tr>
+              </thead>
+              <tbody id="wallet-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- AÇIK LİMİT EMİRLERİ -->
+        <section class="card orders-section" aria-label="Açık Limit Emirleri">
+          <div class="card-head">
+            <div>
+              <h2>Açık Limit Emirleri</h2>
+              <span class="sub">Kilitli bakiyeyi demo için tek tıkla eşleştirin veya iptal edin.</span>
+            </div>
+            <button id="match-all-btn" type="button" class="btn-ghost btn-sm">Piyasaya Göre Eşleştir</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Parite</th>
+                  <th>Yön</th>
+                  <th class="right">Limit Fiyat</th>
+                  <th class="right">Kalan / Toplam</th>
+                  <th class="right">Kilitli Tutar</th>
+                  <th>Durum</th>
+                  <th class="right">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="orders-body"></tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </div>
-  </section>
+
+    <!-- 4. EVENT STORE & ZAMAN MAKİNESİ -->
+    <section class="card" aria-label="Event Store ve Zaman Makinesi">
+      <div class="card-head">
+        <div>
+          <h2>Event Store & Zaman Makinesi (Replay)</h2>
+          <span class="sub">Bakiyeler veritabanında güncellenmez; seçilen event sırasına (versiyon) kadar olaylar yeniden oynatılır.</span>
+        </div>
+        <button id="tm-reset-btn" type="button" class="btn-ghost btn-sm hidden">Güncel Duruma Dön</button>
+      </div>
+
+      <div class="tm-controls">
+        <div class="tm-slider-wrap">
+          <div class="row" style="justify-content: space-between; margin-bottom: 4px;">
+            <span class="sub">Event İndeksi (Versiyon): <b class="mono" id="tm-version-label">-</b></span>
+            <span class="sub">Tablodan herhangi bir satıra da tıklayabilirsiniz</span>
+          </div>
+          <input id="tm-slider" type="range" min="1" max="1" value="1" disabled>
+        </div>
+        <div style="width: 215px;">
+          <label for="tm-as-of" style="margin-top: 0;">Veya Tarih / Saat (as_of)</label>
+          <input id="tm-as-of" type="datetime-local" step="1">
+        </div>
+        <div class="row row-auto" style="align-self: flex-end;">
+          <button id="tm-replay-version-btn" type="button" class="btn-gold btn-sm">Versiyona Oynat</button>
+          <button id="tm-replay-time-btn" type="button" class="btn-ghost btn-sm">Tarihe Oynat</button>
+        </div>
+      </div>
+
+      <div id="tm-banner" class="tm-banner">
+        <div class="row" style="justify-content: space-between;">
+          <div id="tm-banner-title"></div>
+          <span class="sub mono" id="tm-banner-orders"></span>
+        </div>
+        <div id="tm-snapshot-grid" class="tm-snapshot-grid"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Event Tipi</th>
+              <th>Özet / Detay</th>
+              <th>Zaman</th>
+              <th>event_id</th>
+            </tr>
+          </thead>
+          <tbody id="events-body" class="events-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </main>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const STORAGE_KEY = "es-finans-accounts";
-const state = { accounts: JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"), selected: null, events: [], asOf: null };
-const $ = (id) => document.getElementById(id);
+"use strict";
 
-function saveAccounts() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.accounts)); }
+/*
+ * Kesin Ondalık (BigInt, 8 ondalık ölçek) yardımcıları — JS float (parseFloat/Number) kullanılmaz.
+ */
+const DEC_SCALE = 8;
+const DEC_FACTOR = 100000000n;
+const ASSET_DECIMALS = { TRY: 2, USDT: 4, BTC: 8, ETH: 8 };
+const CORE_ASSETS = ["TRY", "USDT", "BTC", "ETH"];
+const TICKER_PAIRS = ["BTC/TRY", "ETH/TRY", "USDT/TRY"];
+
+function parseDec(str) {
+  if (str === null || str === undefined || str === "") return 0n;
+  const clean = String(str).trim().replace(",", ".");
+  const neg = clean.startsWith("-");
+  const body = neg ? clean.slice(1) : clean;
+  if (!/^\d+(\.\d+)?$/.test(body)) return 0n;
+  const [intPart, fracRaw = ""] = body.split(".");
+  const fracPadded = (fracRaw + "00000000").slice(0, DEC_SCALE);
+  const val = BigInt(intPart) * DEC_FACTOR + BigInt(fracPadded);
+  return neg ? -val : val;
+}
+
+function mulDec(a, b) {
+  return (a * b) / DEC_FACTOR;
+}
+
+function formatDec(scaled, decimals = 2) {
+  const neg = scaled < 0n;
+  const abs = neg ? -scaled : scaled;
+  const drop = DEC_SCALE - decimals;
+  const step = 10n ** BigInt(drop);
+  const rounded = (abs + step / 2n) / step;
+  const factor = 10n ** BigInt(decimals);
+  const intPart = (rounded / factor).toString();
+  const fracPart = (rounded % factor).toString().padStart(decimals, "0");
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (neg ? "-" : "") + (decimals > 0 ? `${grouped},${fracPart}` : grouped);
+}
+
+function formatAsset(strVal, asset) {
+  const decimals = ASSET_DECIMALS[asset] ?? 2;
+  return formatDec(parseDec(strVal), decimals);
+}
+
+function formatTime(iso) {
+  return new Date(iso).toLocaleString("tr-TR");
+}
+
+function escapeHtml(text) {
+  const d = document.createElement("div");
+  d.textContent = text ?? "";
+  return d.innerHTML;
+}
+
+/*
+ * Uygulama Durumu
+ */
+const state = {
+  accounts: [],
+  selectedId: null,
+  balance: null,
+  orders: [],
+  events: [],
+  prices: {},
+  orderType: "MARKET",
+  side: "BUY",
+  replay: null, // ReplayResponse (aktif zaman makinesi durumu)
+};
+
+const $ = (id) => document.getElementById(id);
 
 function toast(message, ok = true) {
   const el = $("toast");
@@ -143,11 +712,14 @@ function toast(message, ok = true) {
   el.className = ok ? "ok" : "err";
   el.style.display = "block";
   clearTimeout(el._t);
-  el._t = setTimeout(() => (el.style.display = "none"), 3500);
+  el._t = setTimeout(() => { el.style.display = "none"; }, 3800);
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     let detail = body?.detail ?? response.statusText;
@@ -157,152 +729,516 @@ async function api(path, options = {}) {
   return body;
 }
 
-function toCents(value) { return Math.round(parseFloat(value) * 100); }
-function formatMoney(value, currency) {
-  const number = typeof value === "number" ? value / 100 : parseFloat(value);
-  return number.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (currency || "");
-}
-function formatTime(iso) { return new Date(iso).toLocaleString("tr-TR"); }
-function escapeHtml(text) { const d = document.createElement("div"); d.textContent = text ?? ""; return d.innerHTML; }
-
-function renderAccounts() {
-  const list = $("accounts");
-  list.innerHTML = "";
-  $("no-accounts").classList.toggle("hidden", state.accounts.length > 0);
-  for (const account of state.accounts) {
-    const li = document.createElement("li");
-    li.className = account.account_id === state.selected ? "active" : "";
-    li.innerHTML = `<div class="owner">${escapeHtml(account.owner)}</div>
-      <div class="sub">${formatMoney(account.balance, account.currency)}</div>
-      <div class="meta">${account.account_id.slice(0, 8)}…</div>`;
-    li.onclick = () => selectAccount(account.account_id);
-    list.appendChild(li);
+/*
+ * 1. Canlı Kur Şeridi
+ */
+async function loadPrices() {
+  try {
+    const data = await api("/market/prices?pairs=BTC/TRY&pairs=ETH/TRY&pairs=USDT/TRY&pairs=BTC/USDT&pairs=ETH/USDT");
+    state.prices = data.prices || {};
+    renderTickers();
+    updateEstimate();
+    if (state.balance) renderWallet();
+  } catch (err) {
+    toast(`Fiyatlar alınamadı: ${err.message}`, false);
   }
 }
 
-function renderDetail(balance) {
-  const account = state.accounts.find((a) => a.account_id === state.selected);
-  $("placeholder").classList.add("hidden");
-  $("detail").classList.remove("hidden");
-  $("d-owner").textContent = `${account.owner} (${balance.currency})`;
-  $("d-balance").textContent = formatMoney(balance.balance, balance.currency);
-  $("d-version").textContent = balance.version;
-  $("d-id").textContent = balance.account_id;
-  renderEvents(balance.currency);
+function renderTickers() {
+  const wrap = $("tickers");
+  wrap.innerHTML = "";
+  const activePair = $("trade-pair").value;
+  let sampleQuote = null;
+
+  for (const pair of TICKER_PAIRS) {
+    const quote = state.prices[pair];
+    if (!quote) continue;
+    sampleQuote = sampleQuote || quote;
+    const div = document.createElement("div");
+    div.className = "ticker-item" + (pair === activePair ? " active" : "");
+    div.innerHTML = `<span class="ticker-pair">${escapeHtml(pair)}</span>
+      <span class="ticker-price mono">${formatDec(parseDec(quote.price), 2)} TRY</span>`;
+    div.onclick = () => {
+      $("trade-pair").value = pair;
+      if (state.orderType === "LIMIT") {
+        $("trade-limit-price").value = formatPlainDec(parseDec(quote.price), 2);
+      }
+      renderTickers();
+      updateTradeUI();
+    };
+    wrap.appendChild(div);
+  }
+
+  if (sampleQuote) {
+    const badge = $("price-source-badge");
+    badge.textContent = sampleQuote.source;
+    badge.className = "badge " + (sampleQuote.is_stale ? "badge-stale" : sampleQuote.source === "cache" ? "badge-cache" : "badge-live");
+    $("price-updated").textContent = formatTime(sampleQuote.fetched_at);
+  }
+  updateActivePairPrice();
 }
 
-function renderEvents(currency) {
-  const tbody = $("events");
+function formatPlainDec(scaled, decimals = 2) {
+  const drop = DEC_SCALE - decimals;
+  const step = 10n ** BigInt(drop);
+  const rounded = (scaled + step / 2n) / step;
+  const factor = 10n ** BigInt(decimals);
+  return `${(rounded / factor).toString()}.${(rounded % factor).toString().padStart(decimals, "0")}`;
+}
+
+function updateActivePairPrice() {
+  const pair = $("trade-pair").value;
+  const quote = state.prices[pair];
+  const [, quoteAsset] = pair.split("/");
+  $("active-pair-price").textContent = quote
+    ? `Anlık: ${formatDec(parseDec(quote.price), ASSET_DECIMALS[quoteAsset] ?? 2)} ${quoteAsset}`
+    : "-";
+}
+
+/*
+ * 2. Al / Sat & Limit Emri Paneli
+ */
+function updateTradeUI() {
+  const pair = $("trade-pair").value;
+  const [base, quote] = pair.split("/");
+  $("base-asset-label").textContent = base;
+  $("tab-market").className = "tab" + (state.orderType === "MARKET" ? " active" : "");
+  $("tab-limit").className = "tab" + (state.orderType === "LIMIT" ? " active" : "");
+  $("tab-buy").className = "tab" + (state.side === "BUY" ? " active-buy" : "");
+  $("tab-sell").className = "tab" + (state.side === "SELL" ? " active-sell" : "");
+  $("limit-price-group").classList.toggle("hidden", state.orderType !== "LIMIT");
+  $("trade-limit-price").required = state.orderType === "LIMIT";
+
+  const btn = $("trade-submit-btn");
+  btn.className = state.side === "BUY" ? "btn-buy" : "btn-sell";
+  const typeText = state.orderType === "MARKET" ? "Piyasa" : "Limit";
+  const sideText = state.side === "BUY" ? "Alımı" : "Satımı";
+  btn.textContent = `${typeText} ${sideText} Yap (${base}/${quote})`;
+
+  updateActivePairPrice();
+  updateEstimate();
+}
+
+function updateEstimate() {
+  const pair = $("trade-pair").value;
+  const [, quoteAsset] = pair.split("/");
+  const qty = parseDec($("trade-quantity").value);
+  let unitPrice = 0n;
+  if (state.orderType === "LIMIT") {
+    unitPrice = parseDec($("trade-limit-price").value);
+  } else if (state.prices[pair]) {
+    unitPrice = parseDec(state.prices[pair].price);
+  }
+  const total = mulDec(qty, unitPrice);
+  const decimals = ASSET_DECIMALS[quoteAsset] ?? 2;
+  $("estimate-value").textContent = `${formatDec(total, decimals)} ${quoteAsset}`;
+}
+
+/*
+ * 3. Cüzdan Tablosu (Anlık TRY Değerleri BigInt ile)
+ */
+function getTryPriceScaled(asset) {
+  if (asset === "TRY") return DEC_FACTOR;
+  const quote = state.prices[`${asset}/TRY`];
+  return quote ? parseDec(quote.price) : 0n;
+}
+
+function renderWallet() {
+  if (!state.balance) return;
+  const account = state.accounts.find((a) => a.account_id === state.selectedId);
+  $("wallet-owner").textContent = account ? account.owner : "-";
+  $("wallet-version").textContent = `v${state.balance.version}`;
+  $("wallet-id").textContent = state.balance.account_id.slice(0, 8) + "…";
+
+  const tbody = $("wallet-body");
   tbody.innerHTML = "";
-  let running = 0;
-  for (const e of state.events) {
-    const amount = e.data.amount;
-    if (e.event_type === "MoneyDeposited") running += toCents(amount);
-    if (e.event_type === "MoneyWithdrawn") running -= toCents(amount);
-    const sign = e.event_type === "MoneyDeposited" ? "plus" : e.event_type === "MoneyWithdrawn" ? "minus" : "";
+  let totalPortfolioTry = 0n;
+
+  for (const asset of CORE_ASSETS) {
+    const b = state.balance.balances[asset] || { available: "0", locked: "0", total: "0" };
+    const totalScaled = parseDec(b.total);
+    const tryPrice = getTryPriceScaled(asset);
+    const tryValue = mulDec(totalScaled, tryPrice);
+    totalPortfolioTry += tryValue;
+
+    const lockedScaled = parseDec(b.locked);
     const tr = document.createElement("tr");
-    if (state.asOf && new Date(e.occurred_at) > state.asOf) tr.className = "future";
-    tr.innerHTML = `<td>${e.version}</td>
-      <td><span class="tag ${e.event_type}">${e.event_type}</span></td>
-      <td class="${sign}">${amount ? (sign === "minus" ? "−" : "+") + formatMoney(amount, currency) : "-"}</td>
-      <td>${escapeHtml(e.data.description || (e.event_type === "AccountOpened" ? e.data.owner : ""))}</td>
-      <td><b>${formatMoney(running, currency)}</b></td>
-      <td>${formatTime(e.occurred_at)}</td>
-      <td class="mono">${e.event_id.slice(0, 8)}…</td>`;
-    tr.onclick = () => timeTravel(new Date(e.occurred_at), e.occurred_at);
+    tr.innerHTML = `
+      <td><b>${asset}</b></td>
+      <td class="right mono avail-val">${formatAsset(b.available, asset)}</td>
+      <td class="right mono ${lockedScaled > 0n ? "locked-val" : "sub"}">${formatAsset(b.locked, asset)}</td>
+      <td class="right mono">${formatAsset(b.total, asset)}</td>
+      <td class="right mono">${formatDec(tryValue, 2)} TRY</td>`;
+    tbody.appendChild(tr);
+  }
+  $("portfolio-total-try").textContent = `${formatDec(totalPortfolioTry, 2)} TRY`;
+}
+
+/*
+ * Açık Limit Emirleri
+ */
+function renderOrders() {
+  const tbody = $("orders-body");
+  tbody.innerHTML = "";
+  const activeOrders = state.orders.filter((o) => o.status === "OPEN" || o.status === "PARTIALLY_FILLED");
+  if (!activeOrders.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty">Açık limit emri yok.</td></tr>`;
+    return;
+  }
+  for (const order of activeOrders) {
+    const [base, quote] = order.pair.split("/");
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><b>${escapeHtml(order.pair)}</b></td>
+      <td class="side-${order.side}">${order.side}</td>
+      <td class="right mono">${formatAsset(order.price, quote)} ${quote}</td>
+      <td class="right mono">${formatAsset(order.remaining_quantity, base)} / ${formatAsset(order.quantity, base)}</td>
+      <td class="right mono locked-val">${formatAsset(order.locked_remaining, order.locked_asset)} ${order.locked_asset}</td>
+      <td><span class="tag LimitOrderPlaced">${escapeHtml(order.status)}</span></td>
+      <td class="right">
+        <button type="button" class="btn-buy btn-sm" data-fill-id="${order.order_id}">Emri Eşleştir</button>
+        <button type="button" class="btn-sell btn-sm" data-cancel-id="${order.order_id}">İptal Et</button>
+      </td>`;
+    tr.querySelector("[data-fill-id]").onclick = () => fillOrderInstant(order);
+    tr.querySelector("[data-cancel-id]").onclick = () => cancelOrder(order.order_id);
     tbody.appendChild(tr);
   }
 }
 
-async function refresh() {
-  if (!state.selected) return;
-  const id = state.selected;
-  const [balance, events] = await Promise.all([api(`/accounts/${id}/balance`), api(`/accounts/${id}/events`)]);
-  state.events = events;
-  const account = state.accounts.find((a) => a.account_id === id);
-  account.balance = balance.balance;
-  saveAccounts();
-  renderAccounts();
-  renderDetail(balance);
-}
-
-async function selectAccount(id) {
-  state.selected = id;
-  clearTimeTravel();
-  try { await refresh(); } catch (err) { toast(err.message, false); }
-}
-
-function toLocalInputValue(date) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
-async function timeTravel(date, isoExact) {
-  const asOf = isoExact || date.toISOString();
-  $("as-of").value = toLocalInputValue(date);
-  const box = $("tt-result");
-  box.style.display = "block";
+async function fillOrderInstant(order) {
   try {
-    const result = await api(`/accounts/${state.selected}/balance?as_of=${encodeURIComponent(asOf)}`);
-    state.asOf = date;
-    box.innerHTML = `${formatTime(asOf)} anındaki bakiye: <b>${formatMoney(result.balance, result.currency)}</b>
-      <div class="sub">İlk ${result.version} olay oynatıldı; sonraki olaylar tabloda soluk gösteriliyor.</div>`;
+    await api(`/accounts/${state.selectedId}/orders/${order.order_id}/fill`, {
+      method: "POST",
+      body: JSON.stringify({
+        fill_quantity: order.remaining_quantity,
+        execution_price: order.price,
+      }),
+    });
+    toast(`Limit emri eşleşti (${order.pair} @ ${order.price})`);
+    clearReplay();
+    await refreshAccount();
   } catch (err) {
-    state.asOf = date;
-    box.innerHTML = `${formatTime(asOf)} anında hesap henüz yoktu (${escapeHtml(err.message)}).`;
+    toast(err.message, false);
   }
-  renderEvents(state.accounts.find((a) => a.account_id === state.selected).currency);
 }
 
-function clearTimeTravel() {
-  state.asOf = null;
-  $("as-of").value = "";
-  $("tt-result").style.display = "none";
+async function cancelOrder(orderId) {
+  try {
+    await api(`/accounts/${state.selectedId}/orders/${orderId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason: "USER_REQUESTED" }),
+    });
+    toast("Limit emri iptal edildi, kilitli bakiye serbest bırakıldı.");
+    clearReplay();
+    await refreshAccount();
+  } catch (err) {
+    toast(err.message, false);
+  }
 }
 
-$("open-form").onsubmit = async (event) => {
-  event.preventDefault();
+/*
+ * 4. Event Store & Zaman Makinesi
+ */
+function summarizeEvent(e) {
+  const d = e.data || {};
+  switch (e.event_type) {
+    case "AccountOpened":
+      return `Sahip: ${d.owner} (${d.currency})`;
+    case "FiatDeposited":
+      return `+${formatAsset(d.amount, d.asset)} ${d.asset}` + (d.reference ? ` · ${d.reference}` : "");
+    case "MoneyDeposited":
+      return `+${d.amount}` + (d.description ? ` · ${d.description}` : "");
+    case "MoneyWithdrawn":
+      return `-${d.amount}` + (d.description ? ` · ${d.description}` : "");
+    case "MarketOrderExecuted":
+      return `${d.side} ${d.quantity} ${d.pair} @ ${d.price} (Toplam: ${d.total}, ${d.price_source})`;
+    case "LimitOrderPlaced":
+      return `${d.side} ${d.quantity} ${d.pair} @ ${d.limit_price} (Kilitli: ${d.locked_amount} ${d.locked_asset})`;
+    case "OrderFilled":
+      return `${d.side} ${d.fill_quantity} ${d.pair} @ ${d.execution_price} (${d.is_fully_filled ? "Tam" : "Kısmi"})`;
+    case "OrderCancelled":
+      return `İptal: ${d.pair} (Çözülen: ${d.released_amount} ${d.released_asset})`;
+    case "FeeCharged":
+      return `Komisyon: -${d.amount} ${d.asset} (Oran: ${d.fee_rate}, ${d.reason})`;
+    default:
+      return JSON.stringify(d);
+  }
+}
+
+function renderEvents() {
+  const tbody = $("events-body");
+  tbody.innerHTML = "";
+  const maxVer = state.events.length ? state.events[state.events.length - 1].version : 1;
+  const slider = $("tm-slider");
+  slider.min = "1";
+  slider.max = String(maxVer);
+  slider.disabled = state.events.length === 0;
+  if (!state.replay) {
+    slider.value = String(maxVer);
+    $("tm-version-label").textContent = state.events.length ? `v${maxVer} / v${maxVer} (Güncel)` : "-";
+  }
+
+  const replayVer = state.replay ? state.replay.final_version : null;
+
+  for (const e of state.events) {
+    const tr = document.createElement("tr");
+    if (replayVer !== null) {
+      if (e.version === replayVer) tr.className = "selected-event";
+      else if (e.version > replayVer) tr.className = "future";
+    }
+    tr.innerHTML = `
+      <td class="mono">#${e.version}</td>
+      <td><span class="tag ${escapeHtml(e.event_type)}">${escapeHtml(e.event_type)}</span></td>
+      <td class="mono">${escapeHtml(summarizeEvent(e))}</td>
+      <td>${formatTime(e.occurred_at)}</td>
+      <td class="mono sub">${escapeHtml(e.event_id.slice(0, 8))}…</td>`;
+    tr.onclick = () => runReplay({ upToVersion: e.version });
+    tbody.appendChild(tr);
+  }
+}
+
+async function runReplay({ upToVersion = null, asOf = null }) {
+  if (!state.selectedId) return;
+  const params = new URLSearchParams();
+  if (upToVersion !== null) params.set("up_to_version", String(upToVersion));
+  if (asOf !== null) params.set("as_of", asOf);
+
   try {
-    const account = await api("/accounts", {
-      method: "POST",
-      body: JSON.stringify({ owner: $("owner").value.trim(), currency: $("currency").value }),
-    });
-    state.accounts.unshift(account);
-    saveAccounts();
-    $("owner").value = "";
-    toast(`Hesap açıldı: ${account.owner}`);
-    await selectAccount(account.account_id);
-  } catch (err) { toast(err.message, false); }
-};
+    const replay = await api(`/accounts/${state.selectedId}/replay?${params.toString()}`);
+    state.replay = replay;
+    $("tm-slider").value = String(replay.final_version);
+    $("tm-version-label").textContent = `v${replay.final_version} (Replay Modu)`;
+    $("tm-reset-btn").classList.remove("hidden");
 
-$("money-form").onsubmit = async (event) => {
-  event.preventDefault();
-  const action = event.submitter.dataset.action;
-  const amount = $("amount").value.trim().replace(",", ".");
+    const lastStep = replay.steps[replay.steps.length - 1];
+    const banner = $("tm-banner");
+    banner.classList.add("visible");
+    $("tm-banner-title").innerHTML =
+      `<b>Zaman Makinesi (v${replay.final_version})</b> · Son olay: <span class="tag ${escapeHtml(lastStep.event_type)}">${escapeHtml(lastStep.event_type)}</span> · ${formatTime(lastStep.occurred_at)}`;
+    $("tm-banner-orders").textContent = `O andaki açık emir sayısı: ${replay.open_orders.length}`;
+
+    const grid = $("tm-snapshot-grid");
+    grid.innerHTML = "";
+    for (const asset of CORE_ASSETS) {
+      const b = replay.final_balances[asset] || { available: "0", locked: "0", total: "0" };
+      const pill = document.createElement("div");
+      pill.className = "tm-asset-pill";
+      pill.innerHTML = `<b>${asset}</b>
+        <div class="mono">Avail: ${formatAsset(b.available, asset)}</div>
+        <div class="mono" style="color: var(--gold);">Locked: ${formatAsset(b.locked, asset)}</div>`;
+      grid.appendChild(pill);
+    }
+    renderEvents();
+  } catch (err) {
+    toast(`Replay hatası: ${err.message}`, false);
+  }
+}
+
+function clearReplay() {
+  state.replay = null;
+  $("tm-banner").classList.remove("visible");
+  $("tm-reset-btn").classList.add("hidden");
+  $("tm-as-of").value = "";
+  renderEvents();
+}
+
+/*
+ * Hesap Yükleme & Yenileme
+ */
+async function loadAccounts() {
   try {
-    await api(`/accounts/${state.selected}/${action}`, {
+    state.accounts = await api("/accounts");
+    renderAccountSelect();
+    if (state.accounts.length) {
+      if (!state.selectedId || !state.accounts.some((a) => a.account_id === state.selectedId)) {
+        state.selectedId = state.accounts[0].account_id;
+      }
+      $("account-select").value = state.selectedId;
+      $("no-account-banner").classList.add("hidden");
+      $("workspace").classList.remove("hidden");
+      await refreshAccount();
+    } else {
+      state.selectedId = null;
+      $("no-account-banner").classList.remove("hidden");
+      $("workspace").classList.add("hidden");
+      $("new-account-bar").classList.add("open");
+    }
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+function renderAccountSelect() {
+  const select = $("account-select");
+  select.innerHTML = "";
+  if (!state.accounts.length) {
+    const opt = document.createElement("option");
+    opt.textContent = "Henüz hesap yok";
+    select.appendChild(opt);
+    return;
+  }
+  for (const a of state.accounts) {
+    const opt = document.createElement("option");
+    opt.value = a.account_id;
+    opt.textContent = `${a.owner} (${a.currency}) · ${a.account_id.slice(0, 8)}`;
+    select.appendChild(opt);
+  }
+}
+
+async function refreshAccount() {
+  if (!state.selectedId) return;
+  const id = state.selectedId;
+  const [balance, orders, events] = await Promise.all([
+    api(`/accounts/${id}/balance`),
+    api(`/accounts/${id}/orders`),
+    api(`/accounts/${id}/events`),
+  ]);
+  state.balance = balance;
+  state.orders = orders;
+  state.events = events;
+  renderWallet();
+  renderOrders();
+  renderEvents();
+}
+
+/*
+ * Event Listeners
+ */
+$("toggle-new-account").onclick = () => $("new-account-bar").classList.toggle("open");
+$("cancel-new-account").onclick = () => $("new-account-bar").classList.remove("open");
+
+$("open-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  try {
+    const created = await api("/accounts", {
       method: "POST",
-      body: JSON.stringify({ amount, description: $("description").value.trim() }),
+      body: JSON.stringify({
+        owner: $("owner-input").value.trim(),
+        currency: $("currency-input").value,
+      }),
     });
-    $("amount").value = "";
-    $("description").value = "";
-    toast(action === "deposit" ? "Para yatırıldı" : "Para çekildi");
-    clearTimeTravel();
-    await refresh();
-  } catch (err) { toast(err.message, false); }
+    $("owner-input").value = "";
+    $("new-account-bar").classList.remove("open");
+    state.selectedId = created.account_id;
+    clearReplay();
+    toast(`Hesap açıldı: ${created.owner}`);
+    await loadAccounts();
+  } catch (err) {
+    toast(err.message, false);
+  }
 };
 
-$("tt-btn").onclick = () => {
-  if (!$("as-of").value) return toast("Önce bir tarih seçin", false);
-  timeTravel(new Date($("as-of").value));
-};
-$("tt-clear").onclick = () => {
-  clearTimeTravel();
-  renderEvents(state.accounts.find((a) => a.account_id === state.selected).currency);
+$("account-select").onchange = async (ev) => {
+  state.selectedId = ev.target.value;
+  clearReplay();
+  await refreshAccount();
 };
 
-renderAccounts();
-if (state.accounts.length) selectAccount(state.accounts[0].account_id);
+$("refresh-prices-btn").onclick = () => loadPrices();
+
+$("tab-market").onclick = () => { state.orderType = "MARKET"; updateTradeUI(); };
+$("tab-limit").onclick = () => {
+  state.orderType = "LIMIT";
+  const pair = $("trade-pair").value;
+  if (!$("trade-limit-price").value && state.prices[pair]) {
+    const [, quote] = pair.split("/");
+    $("trade-limit-price").value = formatPlainDec(parseDec(state.prices[pair].price), ASSET_DECIMALS[quote] ?? 2);
+  }
+  updateTradeUI();
+};
+$("tab-buy").onclick = () => { state.side = "BUY"; updateTradeUI(); };
+$("tab-sell").onclick = () => { state.side = "SELL"; updateTradeUI(); };
+$("trade-pair").onchange = () => { renderTickers(); updateTradeUI(); };
+$("trade-quantity").oninput = () => updateEstimate();
+$("trade-limit-price").oninput = () => updateEstimate();
+
+$("trade-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const pair = $("trade-pair").value;
+  const quantity = $("trade-quantity").value.trim().replace(",", ".");
+  try {
+    if (state.orderType === "MARKET") {
+      const res = await api(`/accounts/${state.selectedId}/orders/market`, {
+        method: "POST",
+        body: JSON.stringify({ pair, side: state.side, quantity }),
+      });
+      const exec = res.events[0]?.data;
+      toast(`Piyasa emri gerçekleşti: ${state.side} ${quantity} ${pair} @ ${exec?.price ?? ""}`);
+    } else {
+      const limitPrice = $("trade-limit-price").value.trim().replace(",", ".");
+      await api(`/accounts/${state.selectedId}/orders/limit`, {
+        method: "POST",
+        body: JSON.stringify({ pair, side: state.side, quantity, limit_price: limitPrice }),
+      });
+      toast(`Limit emri oluşturuldu: ${state.side} ${quantity} ${pair} @ ${limitPrice}`);
+    }
+    $("trade-quantity").value = "";
+    updateEstimate();
+    clearReplay();
+    await refreshAccount();
+  } catch (err) {
+    toast(err.message, false);
+  }
+};
+
+$("fiat-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const asset = $("fiat-asset").value;
+  const amount = $("fiat-amount").value.trim().replace(",", ".");
+  const reference = $("fiat-ref").value.trim();
+  try {
+    await api(`/accounts/${state.selectedId}/fiat/deposit`, {
+      method: "POST",
+      body: JSON.stringify({ asset, amount, reference }),
+    });
+    $("fiat-amount").value = "";
+    $("fiat-ref").value = "";
+    toast(`${amount} ${asset} hesaba yatırıldı.`);
+    clearReplay();
+    await refreshAccount();
+  } catch (err) {
+    toast(err.message, false);
+  }
+};
+
+$("match-all-btn").onclick = async () => {
+  try {
+    const res = await api(`/accounts/${state.selectedId}/orders/match`, { method: "POST" });
+    if (!res.events.length) {
+      toast("Güncel piyasa fiyatına göre eşleşen açık emir yok.");
+    } else {
+      toast(`${res.events.filter((e) => e.event_type === "OrderFilled").length} limit emri piyasa fiyatıyla eşleşti.`);
+      clearReplay();
+      await refreshAccount();
+    }
+  } catch (err) {
+    toast(err.message, false);
+  }
+};
+
+$("tm-slider").oninput = () => {
+  $("tm-version-label").textContent = `v${$("tm-slider").value} (seçili)`;
+};
+$("tm-slider").onchange = () => {
+  runReplay({ upToVersion: Number($("tm-slider").value) });
+};
+$("tm-replay-version-btn").onclick = () => {
+  if (!state.events.length) return;
+  runReplay({ upToVersion: Number($("tm-slider").value) });
+};
+$("tm-replay-time-btn").onclick = () => {
+  const val = $("tm-as-of").value;
+  if (!val) return toast("Önce bir tarih ve saat seçin.", false);
+  runReplay({ asOf: new Date(val).toISOString() });
+};
+$("tm-reset-btn").onclick = () => clearReplay();
+
+/*
+ * Başlatma
+ */
+updateTradeUI();
+Promise.all([loadPrices(), loadAccounts()]);
+setInterval(loadPrices, 15000);
 </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from app.domain.account import AccountSnapshot
 from app.domain.errors import ConcurrencyError
-from app.domain.events import DomainEvent, StoredEvent
+from app.domain.events import AccountOpened, DomainEvent, StoredEvent
 
 
 def _utc_now() -> datetime:
@@ -39,15 +39,30 @@ class InMemoryEventStore:
             return stored
 
     def load(
-        self, aggregate_id: UUID, as_of: datetime | None = None, after_version: int = 0
+        self,
+        aggregate_id: UUID,
+        as_of: datetime | None = None,
+        after_version: int = 0,
+        up_to_version: int | None = None,
     ) -> list[StoredEvent]:
         with self._lock:
             stream = list(self._streams.get(aggregate_id, []))
         return [
             s
             for s in stream
-            if s.version > after_version and (as_of is None or s.occurred_at <= as_of)
+            if s.version > after_version
+            and (up_to_version is None or s.version <= up_to_version)
+            and (as_of is None or s.occurred_at <= as_of)
         ]
+
+    def list_account_ids(self) -> list[UUID]:
+        with self._lock:
+            ids = [
+                agg_id
+                for agg_id, stream in self._streams.items()
+                if any(isinstance(s.event, AccountOpened) for s in stream)
+            ]
+        return list(reversed(ids))
 
 
 class InMemorySnapshotStore:

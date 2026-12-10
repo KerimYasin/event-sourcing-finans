@@ -5,10 +5,32 @@ from decimal import Decimal
 from typing import Any, get_type_hints
 from uuid import UUID
 
-from app.domain.events import AccountOpened, DomainEvent, MoneyDeposited, MoneyWithdrawn
+from app.domain.events import (
+    AccountOpened,
+    DomainEvent,
+    FeeCharged,
+    FiatDeposited,
+    LimitOrderPlaced,
+    MarketOrderExecuted,
+    MoneyDeposited,
+    MoneyWithdrawn,
+    OrderCancelled,
+    OrderFilled,
+)
 
 EVENT_TYPES: dict[str, type] = {
-    cls.__name__: cls for cls in (AccountOpened, MoneyDeposited, MoneyWithdrawn)
+    cls.__name__: cls
+    for cls in (
+        AccountOpened,
+        MoneyDeposited,
+        MoneyWithdrawn,
+        FiatDeposited,
+        MarketOrderExecuted,
+        LimitOrderPlaced,
+        OrderFilled,
+        OrderCancelled,
+        FeeCharged,
+    )
 }
 
 
@@ -31,7 +53,9 @@ def from_record(event_type: str, payload: dict[str, Any]) -> DomainEvent:
 
 def _convert(type_: type, value: Any) -> Any:
     if type_ is Decimal:
-        return Decimal(value)
+        return Decimal(str(value))
     if type_ is UUID:
         return UUID(value)
+    if type_ is bool:
+        return bool(value)
     return value

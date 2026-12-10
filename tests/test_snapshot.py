@@ -18,10 +18,14 @@ class RecordingEventStore(InMemoryEventStore):
         self.after_versions: list[int] = []
 
     def load(
-        self, aggregate_id: UUID, as_of: datetime | None = None, after_version: int = 0
+        self,
+        aggregate_id: UUID,
+        as_of: datetime | None = None,
+        after_version: int = 0,
+        up_to_version: int | None = None,
     ) -> list[StoredEvent]:
         self.after_versions.append(after_version)
-        return super().load(aggregate_id, as_of, after_version)
+        return super().load(aggregate_id, as_of, after_version, up_to_version)
 
 
 def test_snapshot_and_full_replay_give_same_state() -> None:
@@ -93,5 +97,11 @@ def test_snapshot_round_trip_on_aggregate() -> None:
     snapshot = account.to_snapshot()
     restored = Account.from_snapshot(snapshot)
 
-    assert snapshot == AccountSnapshot(account.id, 2, "Kerim", "TRY", Decimal("5.50"), True)
+    assert isinstance(snapshot, AccountSnapshot)
+    assert snapshot.account_id == account.id
+    assert snapshot.version == 2
+    assert snapshot.owner == "Kerim"
+    assert snapshot.currency == "TRY"
+    assert snapshot.balance == Decimal("5.50")
+    assert snapshot.is_open is True
     assert restored.to_snapshot() == snapshot

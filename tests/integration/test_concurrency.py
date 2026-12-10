@@ -30,11 +30,18 @@ class BarrierEventStore:
         return self._inner.append(aggregate_id, events, expected_version)
 
     def load(
-        self, aggregate_id: UUID, as_of: datetime | None = None, after_version: int = 0
+        self,
+        aggregate_id: UUID,
+        as_of: datetime | None = None,
+        after_version: int = 0,
+        up_to_version: int | None = None,
     ) -> list[StoredEvent]:
-        stored = self._inner.load(aggregate_id, as_of, after_version)
+        stored = self._inner.load(aggregate_id, as_of, after_version, up_to_version)
         self._barrier.wait(timeout=10)
         return stored
+
+    def list_account_ids(self) -> list[UUID]:
+        return self._inner.list_account_ids()
 
 
 def test_store_rejects_stale_expected_version(pg_store: PostgresEventStore) -> None:

@@ -23,12 +23,13 @@ infrastructure -> domain
 - api: FastAPI route'ları, request/response şemaları
 
 # Event Sourcing kuralları
+- Bakiyeler (TRY, USDT, BTC, ETH — kullanılabilir ve kilitli) hiçbir zaman doğrudan veritabanında güncellenmez; yalnızca Event Store'daki olay dizisinin baştan işlenmesiyle (replay/projection) hesaplanır.
 - Event store append-only: UPDATE ve DELETE yazma.
-- Event'ler immutable (frozen dataclass), isimleri geçmiş zamanlı (MoneyDeposited).
+- Her alım-satım ve limit emri değişikliği (oluşturma, eşleşme, iptal, komisyon) ayrı birer değiştirilemez (immutable, frozen dataclass) Event olarak kaydedilir; isimleri geçmiş zamanlıdır.
 - Aggregate: `apply(event)` ile durum kurar, komut metotları yeni event üretir ama kaydetmez.
 - Kayıt sırasında expected_version ile optimistic concurrency: UNIQUE(aggregate_id, version) ihlalinde ConcurrencyError fırlat.
-- Para tutarı float olamaz: Decimal kullan (DB'de NUMERIC veya payload'da string).
-- İş kuralları: tutar > 0, bakiye negatif olamaz, açılmamış hesapta işlem yapılamaz, aynı hesap iki kez açılamaz.
+- Kripto miktar, fiyat, bakiye ve komisyon hesaplamalarında kesinlikle `float`/`double` kullanılmaz; hassas ondalık (`Decimal`/`BigDecimal` veya en küçük birim) kullanılır (DB'de NUMERIC veya payload'da string).
+- İş kuralları: tutar/miktar/fiyat > 0, kullanılabilir veya kilitli bakiye negatif olamaz, açılmamış hesapta işlem yapılamaz, aynı hesap iki kez açılamaz.
 
 # Kod stili
 - Type hint zorunlu, fonksiyonlar kısa, docstring Türkçe veya İngilizce ama tutarlı

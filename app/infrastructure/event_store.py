@@ -23,8 +23,16 @@ _SELECT = """
     FROM events
     WHERE aggregate_id = %s
       AND version > %s
+      AND (%s::int IS NULL OR version <= %s::int)
       AND (%s::timestamptz IS NULL OR occurred_at <= %s::timestamptz)
     ORDER BY version
+"""
+
+_LIST_ACCOUNTS = """
+    SELECT aggregate_id
+    FROM events
+    WHERE event_type = 'AccountOpened'
+    ORDER BY id DESC
 """
 
 
@@ -53,14 +61,26 @@ class PostgresEventStore:
                 raise ConcurrencyError(f"Versiyon çakışması: {aggregate_id}") from exc
 
     def load(
-        self, aggregate_id: UUID, as_of: datetime | None = None, after_version: int = 0
+        self,
+        aggregate_id: UUID,
+        as_of: datetime | None = None,
+        after_version: int = 0,
+        up_to_version: int | None = None,
     ) -> list[StoredEvent]:
         with connect(self._database_url) as conn:
-            rows = conn.execute(_SELECT, (aggregate_id, after_version, as_of, as_of)).fetchall()
+            rows = conn.execute(
+                _SELECT,
+                (aggregate_id, after_version, up_to_version, up_to_version, as_of, as_of),
+            ).fetchall()
         return [
             StoredEvent(from_record(event_type, payload), version, event_id, occurred_at)
             for event_id, version, event_type, payload, occurred_at in rows
         ]
+
+    def list_account_ids(self) -> list[UUID]:
+        with connect(self._database_url) as conn:
+            rows = conn.execute(_LIST_ACCOUNTS).fetchall()
+        return [row[0] for row in rows]
 
     @staticmethod
     def _insert(conn, aggregate_id: UUID, version: int, event: DomainEvent) -> StoredEvent:
