@@ -1,10 +1,6 @@
----
-description: Event Sourcing tabanlı finansal ve kripto işlem takip sistemi kalıcı çalışma kuralları
----
+# Mimari ve Geliştirme Kuralları
 
-# Kalıcı Çalışma Kuralları
-
-Bu projede yapılan tüm geliştirme, mimari tasarım, veritabanı şeması, iş mantığı ve test çalışmalarında aşağıdaki kurallara kesinlikle uyulur:
+Bu projede yapılan tüm geliştirme, mimari tasarım, veritabanı şeması, iş mantığı ve test çalışmalarında aşağıdaki temel kurallara uyulur:
 
 ## 1. Event Sourcing ve Bakiye Hesaplama
 - **Bakiyeler (TRY, USDT, BTC, ETH — kullanılabilir ve kilitli)** hiçbir zaman doğrudan veritabanında güncellenmez (`UPDATE`/`DELETE` ile bakiye değiştirilmez).
@@ -14,11 +10,11 @@ Bu projede yapılan tüm geliştirme, mimari tasarım, veritabanı şeması, iş
 
 ## 2. Hassas Ondalık (Decimal) Zorunluluğu
 - Kripto miktar, fiyat, tutar ve komisyon hesaplamalarında **kesinlikle `float` veya `double` kullanılmaz**.
-- Tüm finansal ve kripto hesaplamalarında hassas ondalık tipi (`Decimal` / `BigDecimal` veya en küçük birim) kullanılır.
+- Tüm finansal ve kripto hesaplamalarında hassas ondalık tipi (`Decimal`) kullanılır.
 - API (JSON) ve veritabanı (JSONB / `NUMERIC`) katmanlarında hassasiyet kaybını önlemek için değerler string veya `NUMERIC` olarak taşınır; hiçbir noktada `float`'a dönüştürülmez.
 
 ## 3. Değiştirilemez Alım-Satım ve Emir Olayları
-- Her alım-satım ve limit emri değişikliği — **oluşturma, eşleşme (kısmi veya tam), iptal ve komisyon kesintisi** dahil — ayrı birer **değiştirilemez (immutable) Event** olarak kaydedilir (ör. `frozen=True` dataclass).
+- Her alım-satım ve limit emri değişikliği — **oluşturma, eşleşme (kısmi veya tam), iptal ve komisyon kesintisi** dahil — ayrı birer **değiştirilemez (immutable) Event** olarak kaydedilir (`frozen=True` dataclass).
 - Event isimleri geçmiş zamanlı (past-tense) olur ve iş gerçekleştiği andaki tüm gerekli alanları (varlık/parite, miktar, fiyat, komisyon, emir kimliği vb.) taşır.
 - Domain/Aggregate komut metotları durumu doğrudan mutasyona uğratmaz; yalnızca iş kurallarını doğrulayıp yeni event listesi üretir. Durum yalnızca `apply(event)` ile güncellenir.
 
